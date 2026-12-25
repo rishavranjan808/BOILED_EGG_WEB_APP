@@ -140,7 +140,7 @@ dropped silently.
 
 ## Screenshots
 
-![BOILED-Egg plot](https://raw.githubusercontent.com/rishavranjan808/BOILED_EGG_WEB_APP/main/BOILED_Egg.jpeg)
+![BOILED-Egg plot](boiled_egg.png)
 
 ## Development
 
