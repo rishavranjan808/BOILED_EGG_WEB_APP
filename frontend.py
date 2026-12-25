@@ -1,432 +1,344 @@
-import streamlit as st
+"""BOILED-Egg Web: permeability screening and prodrug design.
+
+Run with:  streamlit run frontend.py
+"""
+
+from __future__ import annotations
+
+import logging
+from dataclasses import dataclass, field
+
 import pandas as pd
-import matplotlib.pyplot as plt
+import streamlit as st
 from rdkit import Chem
-from rdkit.Chem import Descriptors
-from shapely.geometry import Point, Polygon
-from io import BytesIO
-from reportlab.pdfgen import canvas
-from reportlab.lib.pagesizes import letter
-import tempfile
-import os
-import gc
-import time
 
-st.set_page_config(page_title="BOILED-Egg WEB APP", layout="wide")
-
-
-def calc_tpsa(m):
-    return round(Descriptors.TPSA(m, includeSandP=True), 2)
-
-
-def calc_wlogp(m):
-    return round(Descriptors.MolLogP(m), 2)
-
-
-# BOILED-Egg Coordinates (your current truncated example)
-gia_coords = [
-    [97.80552243681136, -2.227039047489081],
-    [101.88198219217963, -2.1900004937640487],
-    [105.83667285876659, -2.1352635055090943],
-    [109.65398707923741, -2.063044104609906],
-    [113.31885965832892, -1.9736273080479292],
-    [116.81682701829244, -1.8673660030685453],
-    [120.13408428002757, -1.7446795544963347],
-    [123.25753974463277, -1.6060521496937052],
-    [126.17486656036041, -1.452030887694577],
-    [128.87455137106866, -1.2832236200544374],
-    [131.3459397541782, -1.100296551937959],
-    [133.57927826881107, -0.903971612911568],
-    [135.56575294816514, -0.6950236078172709],
-    [137.29752408421504, -0.4742771589719089],
-    [138.76775716745777, -0.2426034517596168],
-    [139.97064985959926, -0.0009167964611120461],
-    [140.90145489273314, 0.2498289801112721],
-    [141.556498804638, 0.5086442989322527],
-    [141.9331964362546, 0.7745077341799151],
-    [142.03006113412775, 1.0463700443367885],
-    [141.84671061754818, 1.323158313066756],
-    [141.38386848723997, 1.6037801835256746],
-    [140.64336136963902, 1.88712816939478],
-    [139.628111708033, 2.1720840256232266],
-    [138.34212622901268, 2.457523161630431],
-    [136.790480129753, 2.7423190795513075],
-    [134.97929704852805, 3.025347820008701],
-    [132.91572489750854, 3.3054923978675586],
-    [130.60790765321815, 3.5816472104649564],
-    [128.06495321597865, 3.8527224009187018],
-    [125.29689746518848, 4.1176481592945535],
-    [122.31466465229157, 4.375378944657261],
-    [119.13002428774791, 4.624897611343],
-    [115.75554469215258, 4.865219423168597],
-    [112.20454339481628, 5.095395939735363],
-    [108.49103457556141, 5.314518759490062],
-    [104.62967375715677, 5.521723104770812],
-    [100.63569996666462, 5.716191234689457],
-    [96.52487559396305, 5.8971556723812375],
-    [92.313424184794, 6.063902233885377],
-    [88.0179664138405, 6.215772846702879],
-    [83.6554544905163, 6.352168146908026],
-    [79.2431052563408, 6.472549844564003],
-    [74.79833223793057, 6.576442848107324],
-    [70.3386769237657, 6.663437139317204],
-    [65.88173953594848, 6.733189391470147],
-    [61.445109570167645, 6.785424324293678],
-    [57.04629637799464, 6.8199357903718125],
-    [52.7026600654724, 6.836587588714733],
-    [48.43134298070782, 6.83531400228186],
-    [44.24920206085525, 6.816120057336999],
-    [40.17274230548697, 6.779081503611968],
-    [36.218051638900036, 6.7243445153570125],
-    [32.400737418429216, 6.652125114457824],
-    [28.735864839337697, 6.562708317895847],
-    [25.237897479374148, 6.456447012916463],
-    [21.92064021763908, 6.333760564344252],
-    [18.79718475303387, 6.195133159541625],
-    [15.879857937306236, 6.0411118975424944],
-    [13.180173126598005, 5.872304629902357],
-    [10.708784743488392, 5.689377561785878],
-    [8.475446228855569, 5.493052622759485],
-    [6.488971549501496, 5.284104617665191],
-    [4.757200413451594, 5.063358168819828],
-    [3.286967330208895, 4.8316844616075345],
-    [2.084074638067364, 4.589997806309031],
-    [1.1532696049334672, 4.339252029736645],
-    [0.4982256930286379, 4.0804367109156665],
-    [0.12152806141202838, 3.8145732756680006],
-    [0.024663363538902687, 3.5427109655111297],
-    [0.2080138801184492, 3.265922696781163],
-    [0.6708560104266521, 2.9853008263222423],
-    [1.4113631280275918, 2.701952840453139],
-    [2.426612789633675, 2.416996984224689],
-    [3.7125982686539536, 2.1315578482174877],
-    [5.264244367913619, 1.846761930296613],
-    [7.0754274491385845, 1.5637331898392164],
-    [9.138999600158078, 1.2835886119803601],
-    [11.4468168444485, 1.0074337993829612],
-    [13.989771281687991, 0.7363586089292161],
-    [16.75782703247815, 0.4714328505533679],
-    [19.740059845375065, 0.21370206519065607],
-    [22.92470020991869, -0.03581660149508132],
-    [26.29917980551407, -0.27613841332067823],
-    [29.85018110285037, -0.506314929887444],
-    [33.563689922105276, -0.7254377496421445],
-    [37.425050740509896, -0.9326420949228948],
-    [41.419024531002, -1.127110224841536],
-    [45.529848903703616, -1.3080746625333208],
-    [49.7413003128726, -1.4748212240374596],
-    [54.0367580838262, -1.6266918368549592],
-    [58.39927000715034, -1.7630871370601089],
-    [62.81161924132584, -1.8834688347160848],
-    [67.25639225973609, -1.9873618382594065],
-    [71.71604757390092, -2.074356129469285],
-    [76.17298496171819, -2.144108381622228],
-    [80.609614927499, -2.196343314445759],
-    [85.00842811967199, -2.2308547805238947],
-    [89.35206443219425, -2.247506578866816],
-    [93.62338151695882, -2.2462329924339417],
-    [97.80552243681143, -2.2270390474890807],
-]
-bbb_coords = [
-    [40.97017925131679, 0.4062562899766126],
-    [43.53440363567211, 0.4169942065264866],
-    [46.077057183913354, 0.4386559712786629],
-    [48.58810520411346, 0.4711560951439837],
-    [51.05763773692548, 0.5143663149814472],
-    [53.47590866566447, 0.5681160997942261],
-    [55.83337417977759, 0.6321933237376053],
-    [58.120730439904186, 0.7063451032827793],
-    [60.328950295879224, 0.7902787952326094],
-    [62.449318912770856, 0.8836631516506256],
-    [64.47346816435247, 0.9861296271452998],
-    [66.39340965827392, 1.0972738333503356],
-    [68.20156626259653, 1.2166571348607977],
-    [69.8908020092712, 1.3438083803266692],
-    [71.45445025654422, 1.4782257618719723],
-    [72.88633999914657, 1.61937879550121],
-    [74.1808202224323, 1.766710414677333],
-    [75.33278220435197, 1.9196391688088683],
-    [76.33767967724427, 2.07756151796976],
-    [77.19154676987765, 2.239854214795729],
-    [77.89101365893231, 2.405876764156885],
-    [78.43331986815312, 2.5749739508993854],
-    [78.81632516268847, 2.7464784256803143],
-    [79.03851799561927, 2.9197133386906526],
-    [79.09902147334422, 3.093995010872254],
-    [78.99759681627812, 3.2686356320867374],
-    [78.73464430120595, 3.442945975587881],
-    [78.31120168157305, 3.6162381180847065],
-    [77.72894009194661, 3.7878281546604287],
-    [76.99015745281086, 3.9570388978327133],
-    [76.09776940172482, 4.1232025501032945],
-    [75.05529778663279, 4.285663339449613],
-    [73.86685676673952, 4.4437801073573935],
-    [72.53713657580352, 4.596928839180382],
-    [71.071385011927, 4.744505126841076],
-    [69.47538672689447, 4.885926554153269],
-    [67.75544039679461, 5.020634995352665],
-    [65.91833386402362, 5.148098817764284],
-    [63.97131734877222, 5.267814979913747],
-    [61.92207483571886, 5.3793110168021645],
-    [59.77869374885272, 5.482146904509627],
-    [57.549633034105966, 5.575916796768607],
-    [55.243689775758746, 5.660250626653745],
-    [52.86996447836648, 5.734815567066945],
-    [50.43782515122604, 5.799317344253877],
-    [47.956870337122915, 5.853501399168046],
-    [45.43689123126793, 5.897153892099043],
-    [42.8878330399229, 5.930102546600198],
-    [40.319755731215174, 5.952217329385],
-    [37.74279433303931, 5.9634109635090855],
-    [35.167118934732244, 5.963639272812449],
-    [32.602894550376924, 5.952901356262576],
-    [30.06024100213569, 5.931239591510399],
-    [27.54919298193556, 5.898739467645077],
-    [25.079660449123548, 5.855529247807613],
-    [22.66138952038456, 5.801779462994835],
-    [20.303924006271433, 5.7377022390514565],
-    [18.016567746144844, 5.663550459506283],
-    [15.808347890169804, 5.579616767556452],
-    [13.687979273278186, 5.486232411138436],
-    [11.663830021696565, 5.38376593564376],
-    [9.743888527775118, 5.272621729438726],
-    [7.935731923452518, 5.153238427928264],
-    [6.2464961767778435, 5.026087182462394],
-    [4.682847929504812, 4.8916698009170885],
-    [3.2509581869024937, 4.750516767287851],
-    [1.9564779636167104, 4.603185148111728],
-    [0.8045159816970635, 4.450256393980193],
-    [-0.20038149119524168, 4.2923340448193015],
-    [-1.054248583828624, 4.130041347993332],
-    [-1.7537154728832645, 3.9640187986321784],
-    [-2.2960216821040977, 3.7949216118896762],
-    [-2.67902697663943, 3.623417137108748],
-    [-2.9012198095702453, 3.450182224098408],
-    [-2.961723287295181, 3.275900551916808],
-    [-2.8602986302290945, 3.1012599307023248],
-    [-2.5973461151568977, 2.9269495872011797],
-    [-2.173903495524005, 2.753657444704355],
-    [-1.5916419058975677, 2.582067408128632],
-    [-0.8528592667618298, 2.4128566649563483],
-    [0.039528784324221584, 2.246693012685768],
-    [1.0820003994162777, 2.0842322233394484],
-    [2.2704414193095257, 1.9261154554316693],
-    [3.6001616102455305, 1.7729667236086788],
-    [5.0659131741220245, 1.6253904359479865],
-    [6.6619114591545925, 1.4839690086357915],
-    [8.381857789254436, 1.3492605674363958],
-    [10.21896432202541, 1.2217967450247778],
-    [12.165980837276834, 1.102080582875313],
-    [14.215223350330179, 0.9905845459868972],
-    [16.358604437196348, 0.8877486582794322],
-    [18.58766515194309, 0.7939787660204534],
-    [20.893608410290287, 0.7096449361353171],
-    [23.26733370768257, 0.6350799957221163],
-    [25.699473034822983, 0.5705782185351836],
-    [28.18042784892613, 0.5163941636210154],
-    [30.700406954781126, 0.4727416706900189],
-    [33.24946514612614, 0.4397930161888647],
-    [35.817542454833884, 0.41767823340406107],
-    [38.39450385300971, 0.4064845992799761],
-    [40.970179251316814, 0.4062562899766127],
-]
-
-gia_df = pd.DataFrame(gia_coords, columns=["TPSA", "WLogP"])
-bbb_df = pd.DataFrame(bbb_coords, columns=["TPSA", "WLogP"])
-
-gia_polygon = Polygon(gia_coords)
-bbb_polygon = Polygon(bbb_coords)
-
-st.title("BOILED-Egg WEB APP")
-
-st.markdown(
-    """
-    Upload one or more SDF files to predict:
-
-    - Gastrointestinal Absorption (GIA)
-    - Blood-Brain Barrier Penetration (BBB)
-
-    using the SwissADME BOILED-Egg model.
-    """
+from boiled_egg import __version__
+from boiled_egg.descriptors import MoleculeResult, evaluate_mol
+from boiled_egg.inputs import (
+    MAX_FILE_BYTES,
+    MAX_MOLECULES,
+    InputTooLargeError,
+    ParseProblem,
+    iter_csv,
+    iter_sdf,
+    iter_smiles_text,
 )
-
-uploaded_files = st.file_uploader(
-    "Upload SDF Files",
-    accept_multiple_files=True,
-    type=["sdf"],
+from boiled_egg.plotting import (
+    DEFAULT_THEME,
+    figure_bytes,
+    interactive_figure,
+    static_figure,
 )
+from boiled_egg.prodrugs import TRANSFORMATIONS, ProdrugCandidate, enumerate_prodrugs
+from boiled_egg.standardize import StandardizationError, backend_name
 
-if uploaded_files:
-    results = []
+logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
+_log = logging.getLogger("boiled_egg.app")
 
-    for uploaded_file in uploaded_files:
-        temp_path = None
-        supplier = None
+st.set_page_config(page_title="BOILED-Egg Web", page_icon=":egg:", layout="wide")
 
+
+@dataclass
+class RunOutcome:
+    results: list[MoleculeResult] = field(default_factory=list)
+    problems: list[ParseProblem] = field(default_factory=list)
+    truncated: bool = False
+
+
+def _parsed_molecules(payloads, smiles_text, problems):
+    """Yield ParsedMolecule from every input, isolating per-file failures."""
+    for filename, data in payloads:
+        lowered = filename.lower()
         try:
-            # Create the temporary SDF file.
-            with tempfile.NamedTemporaryFile(
-                mode="wb", delete=False, suffix=".sdf"
-            ) as tmp:
-                tmp.write(uploaded_file.getvalue())
-                temp_path = tmp.name
+            if lowered.endswith((".csv", ".tsv", ".txt")):
+                yield from iter_csv(data, filename, problems)
+            else:
+                yield from iter_sdf(data, filename, problems)
+        except (InputTooLargeError, ValueError) as exc:
+            problems.append(ParseProblem(filename, "file", str(exc)))
+        except Exception as exc:  # pragma: no cover - unexpected, must not kill the run
+            _log.exception("unhandled error reading %s", filename)
+            problems.append(ParseProblem(filename, "file", f"unreadable: {exc}"))
 
-            # Read the molecules.
-            supplier = Chem.SDMolSupplier(
-                temp_path,
-                sanitize=True,
-                removeHs=False,
-                strictParsing=False,
+    if smiles_text and smiles_text.strip():
+        yield from iter_smiles_text(smiles_text, "pasted SMILES", problems)
+
+
+@st.cache_data(show_spinner=False, max_entries=8)
+def run_pipeline(payloads: tuple[tuple[str, bytes], ...], smiles_text: str,
+                 standardize_input: bool) -> RunOutcome:
+    """Parse and evaluate every input. Cached on the inputs themselves.
+
+    Streamlit reruns this script on every widget interaction, so without the
+    cache a checkbox click would re-parse every uploaded file.
+    """
+    outcome = RunOutcome()
+    seen: dict[str, MoleculeResult] = {}
+
+    for parsed in _parsed_molecules(payloads, smiles_text, outcome.problems):
+        if len(outcome.results) >= MAX_MOLECULES:
+            outcome.truncated = True
+            break
+        try:
+            result = evaluate_mol(
+                parsed.mol,
+                name=parsed.name,
+                source=parsed.source,
+                standardize_input=standardize_input,
             )
+        except StandardizationError as exc:
+            outcome.problems.append(ParseProblem(parsed.source, parsed.name, str(exc)))
+            continue
+        except Exception as exc:  # pragma: no cover - one bad molecule must not abort
+            _log.exception("failed to evaluate %s", parsed.name)
+            outcome.problems.append(
+                ParseProblem(parsed.source, parsed.name, f"calculation failed: {exc}")
+            )
+            continue
 
-            for index, mol in enumerate(supplier):
-                if mol is None:
-                    st.warning(
-                        f"Skipping invalid molecule #{index + 1} "
-                        f"in {uploaded_file.name}."
-                    )
-                    continue
+        cached = seen.get(result.smiles)
+        if cached is not None:
+            # Same structure from two files: keep one row, note both sources.
+            if parsed.source and parsed.source not in cached.source:
+                cached.source = f"{cached.source}, {parsed.source}"
+            continue
+        seen[result.smiles] = result
+        outcome.results.append(result)
 
-                try:
-                    name = (
-                        mol.GetProp("_Name")
-                        if mol.HasProp("_Name")
-                        else f"Molecule_{index + 1}"
-                    )
+    return outcome
 
-                    tpsa = calc_tpsa(mol)
-                    wlogp = calc_wlogp(mol)
 
-                    point = Point(tpsa, wlogp)
+@st.cache_data(show_spinner=False, max_entries=64)
+def run_prodrugs(smiles: str, name: str, keys: tuple[str, ...]) -> list[ProdrugCandidate]:
+    mol = Chem.MolFromSmiles(smiles)
+    if mol is None:
+        return []
+    parent = evaluate_mol(mol, name=name, source="parent", standardize_input=False)
+    return enumerate_prodrugs(parent, mol, keys=keys)
 
-                    gia = point.within(gia_polygon)
-                    bbb = point.within(bbb_polygon)
 
-                    results.append(
-                        {
-                            "CID": name,
-                            "TPSA": tpsa,
-                            "WLogP": wlogp,
-                            "GIA": gia,
-                            "BBB": bbb,
-                        }
-                    )
+def results_frame(results: list[MoleculeResult]) -> pd.DataFrame:
+    frame = pd.DataFrame(
+        [
+            {
+                "Name": r.name,
+                "Source": r.source,
+                "SMILES": r.smiles,
+                "TPSA": r.tpsa,
+                "WLogP": r.wlogp,
+                "MW": r.mw,
+                "GI absorption": r.gia_label,
+                "BBB": r.bbb_label,
+                "Standardized": "yes" if r.standardized else "no",
+                "Applicability": r.domain_note or "in domain",
+                "InChIKey": r.inchikey,
+            }
+            for r in results
+        ]
+    )
+    return frame
 
-                except Exception as e:
-                    st.error(
-                        f"Error processing molecule #{index + 1} "
-                        f"in {uploaded_file.name}: {e}"
-                    )
 
-        except Exception as e:
-            st.error(f"Could not read {uploaded_file.name}: {e}")
+# --------------------------------------------------------------------------
+# Sidebar
+# --------------------------------------------------------------------------
+with st.sidebar:
+    st.header("Options")
+    standardize_input = st.checkbox(
+        "Standardize structures", value=True,
+        help=("Strip salts and solvates and neutralize charges before computing "
+              "descriptors. Turning this off scores the input exactly as supplied, "
+              "which for a salt form gives descriptors of the mixture."),
+    )
+    annotate = st.checkbox(
+        "Label points on the downloaded plot", value=False,
+        help="Labels are drawn only when the run has 30 molecules or fewer.",
+    )
+    light_export = st.checkbox(
+        "White background for downloads", value=True,
+        help=("The app runs dark, but a plot going into a document, a paper or "
+              "a slide usually wants a white background."),
+    )
 
-        finally:
-            # Release RDKit references before deleting the file.
-            supplier = None
-            gc.collect()
+    st.divider()
+    st.subheader("Prodrug design")
+    enable_prodrugs = st.checkbox("Enumerate prodrug analogues", value=False)
+    selected_keys = tuple(
+        t.key
+        for t in TRANSFORMATIONS
+        if st.checkbox(t.name, value=True, key=f"tx_{t.key}", disabled=not enable_prodrugs)
+    ) if enable_prodrugs else ()
 
-            # Retry cleanup if Windows temporarily locks the file.
-            if temp_path and os.path.exists(temp_path):
-                for attempt in range(5):
-                    try:
-                        os.remove(temp_path)
-                        break
-                    except PermissionError:
-                        if attempt < 4:
-                            time.sleep(0.5)
-                        else:
-                            st.warning(
-                                f"Could not delete temporary file: "
-                                f"{temp_path}. Close any process using it "
-                                "and try again."
-                            )
-                    except OSError as e:
-                        st.warning(f"Temporary-file cleanup failed: {e}")
-                        break
+    st.divider()
+    st.caption(f"Version {__version__}")
+    st.caption(f"Standardization backend: `{backend_name()}`")
+    st.caption(f"Limits: {MAX_FILE_BYTES // (1024 * 1024)} MB per file, "
+               f"{MAX_MOLECULES:,} molecules per run.")
 
-    if results:
-        df = pd.DataFrame(results)
 
-        st.subheader("Results")
-        st.dataframe(df, use_container_width=True)
+# --------------------------------------------------------------------------
+# Main
+# --------------------------------------------------------------------------
+st.title("BOILED-Egg Web")
+st.markdown(
+    "Predict **gastrointestinal absorption** and **blood-brain barrier penetration** "
+    "from TPSA and WLogP, then explore prodrug modifications that shift a molecule "
+    "across those boundaries."
+)
 
-        # CSV download
-        csv = df.to_csv(index=False).encode("utf-8")
+upload_column, paste_column = st.columns(2)
+with upload_column:
+    uploaded = st.file_uploader(
+        "SDF or CSV files", accept_multiple_files=True, type=["sdf", "csv", "tsv", "txt"],
+        help="CSV needs a SMILES column; a name column is used when present.",
+    )
+with paste_column:
+    smiles_text = st.text_area(
+        "Or paste SMILES (one per line, optional name after a space)",
+        height=150,
+        placeholder="CN1C=NC2=C1C(=O)N(C)C(=O)N2C caffeine\nCC(=O)Oc1ccccc1C(=O)O aspirin",
+    )
 
-        st.download_button(
-            "Download CSV",
-            data=csv,
-            file_name="BOILED_Egg.csv",
-            mime="text/csv",
+payloads: list[tuple[str, bytes]] = []
+for upload in uploaded or []:
+    try:
+        payloads.append((upload.name, upload.getvalue()))
+    except Exception as exc:  # pragma: no cover - defensive
+        st.error(f"Could not read {upload.name}: {exc}")
+
+if not payloads and not (smiles_text or "").strip():
+    st.info("Upload a file or paste SMILES to begin.")
+    st.stop()
+
+with st.spinner("Calculating descriptors..."):
+    outcome = run_pipeline(tuple(payloads), smiles_text or "", standardize_input)
+
+if outcome.truncated:
+    st.warning(
+        f"Stopped at the {MAX_MOLECULES:,}-molecule limit for a single run. "
+        "Split the input into smaller batches to screen everything."
+    )
+
+if not outcome.results:
+    st.error("No valid molecules were found in the input.")
+    if outcome.problems:
+        st.dataframe(
+            pd.DataFrame([{"Source": p.source, "Position": p.position, "Problem": p.reason}
+                          for p in outcome.problems]),
+            width="stretch", hide_index=True,
+        )
+    st.stop()
+
+out_of_domain = [r for r in outcome.results if not r.in_domain]
+
+metric_columns = st.columns(5)
+metric_columns[0].metric("Molecules", len(outcome.results))
+metric_columns[1].metric("GI absorbed", sum(1 for r in outcome.results if r.in_domain and r.gia))
+metric_columns[2].metric("BBB permeant", sum(1 for r in outcome.results if r.in_domain and r.bbb))
+metric_columns[3].metric("Out of domain", len(out_of_domain))
+metric_columns[4].metric("Not parsed", len(outcome.problems))
+
+# ---- Prodrug analogues (computed first so they can be drawn on the plot) ----
+candidates: list[ProdrugCandidate] = []
+if enable_prodrugs and selected_keys:
+    names = [r.name for r in outcome.results]
+    chosen = st.selectbox("Molecule to design prodrugs for", names, index=0)
+    parent_result = next(r for r in outcome.results if r.name == chosen)
+    with st.spinner("Enumerating analogues..."):
+        candidates = run_prodrugs(parent_result.smiles, parent_result.name, selected_keys)
+elif enable_prodrugs:
+    st.info("Select at least one transformation in the sidebar.")
+
+export_theme = "light" if light_export else DEFAULT_THEME
+
+st.plotly_chart(
+    interactive_figure(outcome.results, candidates, theme=DEFAULT_THEME),
+    width="stretch",
+    config={"displaylogo": False},
+)
+
+st.subheader("Results")
+frame = results_frame(outcome.results)
+st.dataframe(frame, width="stretch", hide_index=True)
+
+download_columns = st.columns(3)
+download_columns[0].download_button(
+    "Download CSV", data=frame.to_csv(index=False).encode("utf-8"),
+    file_name="boiled_egg_results.csv", mime="text/csv",
+)
+download_columns[1].download_button(
+    "Download plot (PNG)",
+    data=figure_bytes(
+        static_figure(outcome.results, candidates, annotate=annotate, theme=export_theme),
+        "png",
+    ),
+    file_name="boiled_egg_plot.png", mime="image/png",
+)
+download_columns[2].download_button(
+    "Download plot (PDF)",
+    data=figure_bytes(
+        static_figure(outcome.results, candidates, annotate=annotate, theme=export_theme),
+        "pdf",
+    ),
+    file_name="boiled_egg_plot.pdf", mime="application/pdf",
+)
+
+if candidates:
+    st.subheader(f"Prodrug analogues of {candidates[0].parent.name}")
+    st.caption(
+        "Candidates for a chemist to evaluate. The descriptor shift is predicted; "
+        "whether the promoiety is actually cleaved in vivo, and the stability, "
+        "toxicity and synthesizability of the analogue, are not."
+    )
+    prodrug_frame = pd.DataFrame([c.as_row() for c in candidates]).rename(
+        columns={
+            "transformation": "Transformation", "intent": "Intent",
+            "analogue_smiles": "Analogue SMILES", "analogue_mw": "MW",
+            "tpsa": "TPSA", "wlogp": "WLogP", "delta_tpsa": "\u0394TPSA",
+            "delta_wlogp": "\u0394WLogP", "gia": "GI absorption", "bbb": "BBB",
+            "verdict": "Verdict", "equivalent_sites": "Equivalent sites",
+            "cleaved_by": "Cleaved by",
+        }
+    ).drop(columns=["parent"])
+    st.dataframe(prodrug_frame, width="stretch", hide_index=True)
+    st.download_button(
+        "Download analogues (CSV)",
+        data=prodrug_frame.to_csv(index=False).encode("utf-8"),
+        file_name="boiled_egg_prodrugs.csv", mime="text/csv",
+    )
+elif enable_prodrugs and selected_keys:
+    st.info("No applicable masking sites were found on this molecule.")
+
+if out_of_domain:
+    with st.expander(f"Out of applicability domain ({len(out_of_domain)})"):
+        st.dataframe(
+            pd.DataFrame([{"Name": r.name, "SMILES": r.smiles, "Reason": r.domain_note}
+                          for r in out_of_domain]),
+            width="stretch", hide_index=True,
         )
 
-        try:
-            # Plot
-            fig, ax = plt.subplots(figsize=(14, 9))
+if outcome.problems:
+    with st.expander(f"Records that could not be read ({len(outcome.problems)})"):
+        st.dataframe(
+            pd.DataFrame([{"Source": p.source, "Position": p.position, "Problem": p.reason}
+                          for p in outcome.problems]),
+            width="stretch", hide_index=True,
+        )
 
-            # Plot each molecule
-            ax.scatter(
-                df["TPSA"],
-                df["WLogP"],
-                color="blue",
-                s=45,
-                zorder=3,
-                label="Molecules",
-            )
+with st.expander("Model scope and limitations"):
+    st.markdown(
+        """
+The BOILED-Egg model classifies a molecule from two descriptors, TPSA and WLogP.
+It is a fast screening aid for early-stage work, not a substitute for experimental
+ADME data or a mechanistic permeability model.
 
-            # Plot BOILED-Egg boundaries
-            gia_df.plot(
-                x="TPSA",
-                y="WLogP",
-                color="black",
-                linewidth=2,
-                ax=ax,
-                label="GIA",
-            )
-
-            bbb_df.plot(
-                x="TPSA",
-                y="WLogP",
-                color="gold",
-                linewidth=2,
-                ax=ax,
-                label="BBB",
-            )
-
-            ax.set_xlim(-20, 220)
-            ax.set_ylim(-3, 8)
-            ax.set_xlabel("TPSA (Å²)")
-            ax.set_ylabel("WLogP")
-            ax.set_title("BOILED-Egg: Compound CIDs and Predicted Absorption")
-            ax.set_facecolor((0.96, 0.96, 0.96))
-            ax.legend()
-            ax.grid(alpha=0.2)
-
-            st.pyplot(fig)
-
-            # PDF download
-            pdf_buffer = BytesIO()
-            fig.savefig(
-                pdf_buffer,
-                format="jpeg",
-                bbox_inches="tight",
-            )
-            pdf_buffer.seek(0)
-
-            st.download_button(
-                label="Download Image",
-                data=pdf_buffer.getvalue(),
-                file_name="BOILED_Egg.jpeg",
-                mime="application/",
-            )
-
-        except Exception as e:
-            st.error(f"Error generating chart or PDF: {e}")
-
-        finally:
-            if "fig" in locals():
-                plt.close(fig)
-
-    else:
-        st.warning("No valid molecules detected.")
+- Predictions are only as good as the input structures.
+- Active transport, efflux and metabolism are not modelled at all.
+- Molecules flagged *out of applicability domain* are reported as **Unreliable**
+  rather than given a confident label.
+- TPSA here is RDKit's implementation with sulfur and phosphorus included, which
+  can differ by a few units from the value SwissADME reports for the same molecule.
+  A molecule sitting very near a boundary may therefore be classified differently
+  by the two tools.
+"""
+    )
