@@ -140,7 +140,7 @@ dropped silently.
 
 ## Screenshots
 
-![BOILED-Egg plot](C:\Users\risha\Downloads\BOILED_EGG_WEB_APP\boiled-egg.png)
+![BOILED-Egg plot](BOILED_EGG_WEB_APP\boiled-egg.png)
 
 ## Development
 
