@@ -1,0 +1,25 @@
+[server]
+headless = true
+# Keep this in step with MAX_FILE_BYTES in boiled_egg/inputs.py. Streamlit
+# rejects the upload before the app sees it, so the two limits must agree.
+maxUploadSize = 20
+
+# XSRF protection alone does not stop a cross-origin WebSocket connection,
+# so CORS is enabled and the allowed origins are listed explicitly. Add your
+# deployment's origin to corsAllowedOrigins before exposing this publicly.
+enableXsrfProtection = true
+enableCORS = true
+corsAllowedOrigins = ["http://localhost:8501", "http://127.0.0.1:8501"]
+
+[browser]
+gatherUsageStats = false
+
+# Dark by default, regardless of the viewer's OS setting. The plot palettes
+# in boiled_egg/plotting.py are matched to these values.
+[theme]
+base = "dark"
+primaryColor = "#e8b63a"
+backgroundColor = "#0e1117"
+secondaryBackgroundColor = "#1a1f2b"
+textColor = "#e6edf3"
+font = "sans serif"
